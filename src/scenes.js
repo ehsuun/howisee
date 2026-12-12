@@ -204,103 +204,66 @@ async function prepare() {
     }
   }
 }
-function compose(spread, photo, name, state, fast) {
+function emitters(state, single, width) {
+  const strength = !single && !state.only && state.pattern !== 'folds' ? state.edge * 0.001 : 0;
+  function source([x, y, key, b], soft) {
+    return {
+      x: (x * width) / 1000,
+      y: (y * width) / 1000,
+      rgb: color[key],
+      soft,
+      power: single ? 0.88 : soft ? b * 0.52 : Math.pow(b, 1.9) * 0.92,
+      sx: 1 + strength * Math.sin(x),
+      sy: 1 + strength * Math.cos(x - y),
+      shearX: strength * Math.cos(y),
+      shearY: strength * Math.sin(x + y),
+    };
+  }
+  if (single) return [source([500, 312.5, 'i', 1], false)];
+  return [...distant.map((b) => source(b, true)), ...bulbs.map((b) => source(b, false))];
+}
+
+// Reuse only the output surfaces. Each frame arrives as a complete sRGB
+// bitmap. No temporary canvas is recolored and redrawn for another bulb.
+const frames = new Map();
+function surface(key, w, h) {
+  if (!frames.has(key)) frames.set(key, canvas(w, h));
+  const c = frames.get(key);
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
+  return c.getContext('2d', { colorSpace: 'srgb', willReadFrequently: key === 'input' });
+}
+function compose(layer, photo, state) {
+  const glow = state.only ? 0 : state.glow / 100;
   let base;
   if (photo) {
-    base = canvas(photo.width, photo.height);
-    base.getContext('2d').putImageData(new ImageData(photo.data, photo.width, photo.height), 0, 0);
-  }
-  const single = name === 'point',
-    glow = state.only ? 0 : state.glow / 100;
-  if (!spread) {
-    if (glow) {
-      const ctx = base.getContext('2d');
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = glow * 0.36;
-      ctx.filter = 'blur(' + base.width * 0.025 + 'px)';
-      ctx.drawImage(base, 0, 0);
+    const ctx = surface('background', photo.width, photo.height);
+    ctx.putImageData(new ImageData(photo.data, photo.width, photo.height), 0, 0);
+    base = ctx.canvas;
+    if (!layer) {
+      if (glow) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = glow * 0.36;
+        ctx.filter = 'blur(' + base.width * 0.025 + 'px)';
+        ctx.drawImage(base, 0, 0);
+        ctx.restore();
+      }
+      return base;
     }
-    return base;
   }
-  const w = fast ? 800 : 1920,
-    h = (w * 5) / 8;
-  const out = canvas(w, h),
-    ctx = out.getContext('2d');
+  const { width: w, height: h, pixels } = layer;
+  const colored = surface('lights', w, h);
+  colored.putImageData(new ImageData(pixels, w, h), 0, 0);
+  const ctx = surface('composite', w, h);
+  ctx.save();
   if (base) ctx.drawImage(base, 0, 0, w, h);
   else {
     ctx.fillStyle = '#040406';
     ctx.fillRect(0, 0, w, h);
   }
   ctx.globalCompositeOperation = 'lighter';
-  const list = single ? [[500, 312.5, 'i', 1]] : bulbs;
-  const { data, size, radius, meanArea } = spread;
-  const raw = canvas(size, size),
-    r = raw.getContext('2d'),
-    img = r.createImageData(size, size);
-  const stamps = new Map();
-  function stamp(k, soft) {
-    const key = k + soft;
-    if (stamps.has(key)) return stamps.get(key);
-    const rgb = color[k];
-    for (let i = 0; i < data.length; i++) {
-      const t = data[i] * meanArea;
-      const lum = 1.26 * (1 - Math.exp(-0.64 * t)),
-        hot = Math.max(0, lum - 0.84);
-      for (let j = 0; j < 3; j++) img.data[i * 4 + j] = rgb[j] * lum + hot * 235;
-      img.data[i * 4 + 3] = 255;
-    }
-    r.putImageData(img, 0, 0);
-    const pic = canvas(size, size),
-      p = pic.getContext('2d');
-    if (soft) p.filter = 'blur(' + Math.max(1, size * 0.02) + 'px)';
-    p.drawImage(raw, 0, 0);
-    stamps.set(key, pic);
-    return pic;
-  }
-  function add(list, soft = false) {
-    for (const [x, y, k, b] of list) {
-      const a = (x * w) / 1000,
-        d = (y * w) / 1000;
-      const power = single ? 0.88 : soft ? b * 0.52 : Math.pow(b, 1.9) * 0.92;
-      ctx.globalAlpha = Math.min(1, power);
-      const pic = stamp(k, soft);
-      ctx.save();
-      ctx.translate(a, d);
-      if (!single && !state.only && state.pattern !== 'folds') {
-        // Small source-to-source differences preserve a shared silhouette.
-        const strength = state.edge * 0.001;
-        ctx.transform(
-          1 + strength * Math.sin(x),
-          strength * Math.sin(x + y),
-          strength * Math.cos(y),
-          1 + strength * Math.cos(x - y),
-          0,
-          0,
-        );
-      }
-      ctx.drawImage(pic, -radius, -radius);
-      if (power > 1) {
-        ctx.globalAlpha = power - 1;
-        ctx.drawImage(pic, -radius, -radius);
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-      if (glow) {
-        halo(ctx, a, d, radius * 1.85, color[k], glow * power * 0.4);
-        halo(ctx, a, d, radius * 1.12, color[k], glow * power * 0.21);
-      }
-    }
-  }
-  if (!single) add(distant, true);
-  add(list);
-  if (glow) {
-    const bloom = canvas(w / 4, Math.round(h / 4)),
-      b = bloom.getContext('2d');
-    b.drawImage(out, 0, 0, bloom.width, bloom.height);
-    b.filter = 'blur(' + w * 0.003 + 'px)';
-    b.drawImage(bloom, 0, 0);
-    ctx.globalAlpha = glow * 0.36;
-    ctx.drawImage(bloom, 0, 0, w, h);
-  }
-  return out;
+  ctx.drawImage(colored.canvas, 0, 0);
+  ctx.restore();
+  return ctx.canvas;
 }

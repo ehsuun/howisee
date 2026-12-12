@@ -72,8 +72,8 @@ let scene = 'tree',
   fromX = 0,
   fromY = 0,
   uploadID = 0;
-let timer,
-  noticeTimer,
+let noticeTimer,
+  cachedSource,
   ready = false;
 function notice(msg) {
   const el = $('#notice');
@@ -161,18 +161,26 @@ $('#drift').onclick = () => {
   if (playing) requestAnimationFrame(tick);
   else request();
 };
-function request(fast = false, animation = false) {
+// Coalesce intermediate slider positions, keeping the same sample grid and
+// exposure for a drag, its settled frame, exports and replayed links.
+function request(interactive = false, animation = false) {
   if (!ready) return;
   serial++;
-  pending = { fast, id: serial };
+  pending = { interactive, id: serial };
   if (!animation) $('#save').disabled = $('#share').disabled = true;
   if (!busy) run();
 }
 function run() {
-  const { fast, id } = pending;
+  const { interactive, id } = pending;
   pending = false;
   busy = true;
-  job = { fast, scene, uploadID, state: structuredClone(state), ms: Math.round(seconds() * 1000) % 86400000 };
+  job = {
+    interactive,
+    scene,
+    uploadID,
+    state: structuredClone(state),
+    ms: Math.round(seconds() * 1000) % 86400000,
+  };
   let radians = widthInRadians();
   if (pixelsPerRadian && Math.abs(displayWidth() / pixelsPerRadian - radians) > 0.001) {
     setCalibration(0);
@@ -184,15 +192,18 @@ function run() {
   let photo;
   if (!point) {
     const src = tree ? scenes.base : scenes[scene];
-    const max = tree ? (fast ? 225 : 420) : fast ? 360 : 830;
+    const max = tree ? 420 : 830;
     const ratio = max / Math.max(src.width, src.height);
     const w = Math.max(1, Math.round(src.width * ratio)),
       h = Math.max(1, Math.round(src.height * ratio));
-    const ctx = canvas(w, h).getContext('2d');
-    ctx.fillStyle = 'black';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(src, 0, 0, w, h);
-    const data = ctx.getImageData(0, 0, w, h).data;
+    if (cachedSource?.src !== src) {
+      const ctx = surface('input', w, h);
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(src, 0, 0, w, h);
+      cachedSource = { src, data: ctx.getImageData(0, 0, w, h).data };
+    }
+    const data = cachedSource.data.slice();
     photo = {
       data,
       width: w,
@@ -203,19 +214,24 @@ function run() {
       compressHighlights: !!catalog.find((item) => item.id === scene)?.highlights && scene !== 'city',
     };
   }
-  const scale = point || tree ? (fast ? 800 : 1920) / radians : 0;
+  const width = 1920;
+  const scale = point || tree ? width / radians : 0;
+  job.lights = scale ? emitters(state, point, width) : null;
   worker.postMessage(
-    { s: { ...state, time: job.ms / 1000 }, photo, fast, id, scale },
+    { s: { ...state, time: job.ms / 1000 }, photo, width, id, scale, lights: job.lights },
     photo ? [photo.data.buffer] : [],
   );
 }
-worker.onmessage = ({ data: { id, spread, photo, gpu } }) => {
-  if (spread) output.dataset.grain = gpu ? 'webgl2' : 'software';
+worker.onmessage = ({ data: { id, layer, photo, gpu } }) => {
+  if (layer) output.dataset.grain = gpu ? 'webgl2' : 'software';
   busy = false;
-  if (id === serial || (job.fast && job.scene === scene && job.uploadID === uploadID)) {
-    result = compose(spread, photo, scene, job.state, job.fast);
+  if (
+    id === serial ||
+    (job.interactive && job.scene === scene && job.uploadID === uploadID && pending?.interactive)
+  ) {
+    result = compose(layer, photo, job.state);
     renderedMs = job.ms;
-    $('#save').disabled = $('#share').disabled = decoding || id !== serial || job.fast;
+    $('#save').disabled = $('#share').disabled = decoding || id !== serial;
     paint();
   }
   if (pending) run();
@@ -518,12 +534,10 @@ function refresh() {
     });
   }
 }
-function change(fast = false) {
-  clearTimeout(timer);
+function change(interactive = false) {
   refresh();
-  request(fast);
-  if (fast) timer = setTimeout(() => change(), 140);
-  else if (!sharedSession)
+  request(interactive);
+  if (!sharedSession)
     try {
       localStorage.setItem(storeKey, JSON.stringify(state));
     } catch {}
@@ -552,11 +566,11 @@ for (const [name, label, min, max, step] of controls) {
     '">';
   $('#sliders').append(div);
   const slide = $('#' + name);
-  slide.oninput = () => {
+  slide.oninput = slide.onchange = () => {
+    if (state[name] === +slide.value) return;
     state[name] = +slide.value;
     change(true);
   };
-  slide.onchange = () => change();
 }
 function seedSize() {
   $('#seed').style.width = Math.max(2, $('#seed').value.length) + 'ch';
@@ -738,7 +752,6 @@ $('#copySeed').onclick = () => copyText(true);
 $('#copyLink').onclick = () => copyText(false);
 function openSharedView() {
   const { state: settings, view } = decodeView(location.hash);
-  clearTimeout(timer);
   selection++;
   decoding = false;
   sharedSession = true;
@@ -777,8 +790,7 @@ function startView() {
     }
   }
   setZoom(1);
-  request(true);
-  timer = setTimeout(() => request(), 90);
+  request();
 }
 window.addEventListener('hashchange', () => {
   if (!ready) return;

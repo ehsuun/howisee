@@ -21,7 +21,7 @@ const cards = catalog
 const shader = source('shader.js').replace('__GRAIN_SHADER__', () => JSON.stringify(source('grain.frag')));
 const html = source('page.html')
   .replace('/*STYLE*/', () => source('style.css').replace('FONT64', base64('inter.woff2')))
-  .replace('/*OPTICS*/', () => shader + '\n' + source('optics.js'))
+  .replace('/*OPTICS*/', () => [shader, source('bulbs.js'), source('optics.js')].join('\n'))
   .replace('__IMAGES__', () => JSON.stringify(photos))
   .replace('__CATALOG__', () => JSON.stringify(catalog))
   .replace('<!--CREDITS-->', () => credits)

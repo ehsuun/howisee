@@ -1628,6 +1628,116 @@ function grainField(seed, n, scale, time) {
   return referenceGrain(input);
 }
 
+// A single, monochrome optical response for the entire strand. No browser
+// color conversions or mutable per-color canvas snapshots between lights.
+function softenLight(source, n, sigma) {
+  const r = Math.max(1, Math.round(sigma));
+  const weight = 1 / (2 * r + 1);
+  const scratch = new Float32Array(n * n),
+    out = new Float32Array(n * n);
+  // Transpose each pass to keep both horizontal and vertical reads contiguous.
+  function pass(input, output) {
+    for (let y = 0; y < n; y++) {
+      const row = y * n;
+      let sum = 0;
+      for (let i = 0; i < r; i++) sum += input[row + i];
+      for (let x = 0; x < n; x++) {
+        if (x + r < n) sum += input[row + x + r];
+        if (x > r) sum -= input[row + x - r - 1];
+        output[x * n + y] = Math.max(0, sum * weight);
+      }
+    }
+  }
+  for (let pair = 0; pair < 3; pair++) {
+    pass(pair ? out : source, scratch);
+    pass(scratch, out);
+  }
+  return out;
+}
+
+function sampleLight(field, n, x, y) {
+  const i = x | 0,
+    j = y | 0,
+    u = x - i,
+    v = y - j,
+    q = j * n + i;
+  return (
+    (1 - v) * (field[q] * (1 - u) + field[q + 1] * u) + v * (field[q + n] * (1 - u) + field[q + n + 1] * u)
+  );
+}
+
+let accumulated;
+function renderLights(spread, lights, width, glow) {
+  const { data, size: n, meanArea, radius } = spread;
+  const height = (width * 5) / 8;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  // Retain headroom where two bulbs overlap. Clamp only after the entire
+  // strand is combined, using a shared multiplier for all three channels.
+  const length = width * height * 3;
+  if (accumulated?.length !== length) accumulated = new Float32Array(length);
+  else accumulated.fill(0);
+  const rgbSum = accumulated;
+  for (let i = 0; i < data.length; i++) {
+    data[i] = 1.26 * (1 - Math.exp(-0.64 * data[i] * meanArea));
+  }
+  const soft = lights.length > 1 ? softenLight(data, n, n * 0.02) : null;
+  if (glow) {
+    // Combine the optical core, halo and bloom before applying any color.
+    const bloom = softenLight(data, n, Math.min(n * 0.15, width * 0.012));
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const q = j * n + i;
+        const r = Math.sqrt((j - radius) ** 2 + (i - radius) ** 2) / radius;
+        const halo = Math.max(0, Math.exp(-4 * r) - Math.exp(-4));
+        const light = glow * (0.31 * bloom[q] + 0.61 * halo);
+        data[q] += light;
+        if (soft) soft[q] += light;
+      }
+  }
+  for (const light of lights) {
+    const { x, y, rgb, power, sx, sy, shearX, shearY } = light;
+    const field = light.soft ? soft : data;
+    const det = sx * sy - shearX * shearY;
+    const halfW = radius * (Math.abs(sx) + Math.abs(shearX));
+    const halfH = radius * (Math.abs(sy) + Math.abs(shearY));
+    const x0 = Math.max(0, Math.floor(x - halfW)),
+      x1 = Math.min(width, Math.ceil(x + halfW));
+    const y0 = Math.max(0, Math.floor(y - halfH)),
+      y1 = Math.min(height, Math.ceil(y + halfH));
+    const [red, green, blue] = rgb;
+    const alpha = Math.min(1, power),
+      gain = Math.max(1, power);
+    for (let j = y0; j < y1; j++) {
+      const dy = j + 0.5 - y;
+      for (let i = x0; i < x1; i++) {
+        const dx = i + 0.5 - x;
+        const u = radius + (sy * dx - shearX * dy) / det;
+        const v = radius + (sx * dy - shearY * dx) / det;
+        if (u < 0 || u >= n - 1 || v < 0 || v >= n - 1) continue;
+        let lum = sampleLight(field, n, u, v);
+        if (lum < 0.001) continue;
+        // Blend toward white at the peak rather than clipping channels separately.
+        // Keep the color and neutral components scalar to avoid per-pixel allocations.
+        lum = Math.min(1.26, lum * gain);
+        const white = Math.max(0, lum - 0.84) * 235;
+        const chroma = Math.min(lum, 1 - white / 255);
+        const q = 3 * (j * width + i);
+        rgbSum[q] += (red * chroma + white) * alpha;
+        rgbSum[q + 1] += (green * chroma + white) * alpha;
+        rgbSum[q + 2] += (blue * chroma + white) * alpha;
+      }
+    }
+  }
+  for (let i = 0, q = 0; i < length; i += 3, q += 4) {
+    const scale = 255 / Math.max(255, rgbSum[i], rgbSum[i + 1], rgbSum[i + 2]);
+    pixels[q] = rgbSum[i] * scale;
+    pixels[q + 1] = rgbSum[i + 1] * scale;
+    pixels[q + 2] = rgbSum[i + 2] * scale;
+    pixels[q + 3] = 255;
+  }
+  return { pixels, width, height };
+}
+
 // A geometrical point spread function (PSF) for distant objects.
 // All angles projected into the image are in radians. Pupil coordinates
 // are normalized to its radius. Positive rotation is clockwise on screen.
@@ -2045,7 +2155,7 @@ function contour(seed, t, edge, soft) {
   }
   return shape;
 }
-function pointSpread(s, scale, fast = false) {
+function pointSpread(s, scale) {
   const eyes = model(s),
     unit = s.pupil * 0.0005 * scale;
   const edge = s.only ? 0 : ((s.edge / 100) * s.pupil) / 6;
@@ -2064,7 +2174,7 @@ function pointSpread(s, scale, fast = false) {
   for (const o of eyes) {
     const data = fluid ? new Float32Array(size * size) : sum;
     const shape = fluid ? contour(o.seed, s.time || 0, edge, soft) : null;
-    const rays = rayField(o.seed, fast ? 184 : 512);
+    const rays = rayField(o.seed, 512);
     const weight = 7 / (rays.length * eyes.length);
     meanArea +=
       (Math.PI * Math.max(1, Math.abs(unit * o.a)) * Math.max(1, Math.abs(unit * o.b))) / eyes.length;
@@ -2106,7 +2216,7 @@ function pointSpread(s, scale, fast = false) {
       if (total > 0) for (let i = 0; i < sum.length; i++) sum[i] += data[i] * gain;
     }
   }
-  smooth(sum, size, fast ? 1 : Math.max(1, Math.round((scale / 5600) ** 2)));
+  smooth(sum, size, Math.max(1, Math.round((scale / 5600) ** 2)));
   return { data: sum, size, radius, meanArea };
 }
 function smooth(d, n, times) {
@@ -2221,11 +2331,11 @@ function convolve(photo, k) {
   }
   return photo;
 }
-onmessage = ({ data: { s, photo, scale, fast, id } }) => {
-  const spread = scale ? pointSpread(s, scale, fast) : null;
-  if (photo) convolve(photo, pointSpread(s, photo.scale, fast));
-  postMessage({ spread, photo, id, gpu: !!grainGPU }, [
-    ...(spread ? [spread.data.buffer] : []),
+onmessage = ({ data: { s, photo, scale, lights, width, id } }) => {
+  const layer = scale ? renderLights(pointSpread(s, scale), lights, width, s.only ? 0 : s.glow / 100) : null;
+  if (photo) convolve(photo, pointSpread(s, photo.scale));
+  postMessage({ layer, photo, id, gpu: !!grainGPU }, [
+    ...(layer ? [layer.pixels.buffer] : []),
     ...(photo ? [photo.data.buffer] : []),
   ]);
 };
@@ -2437,105 +2547,68 @@ async function prepare() {
     }
   }
 }
-function compose(spread, photo, name, state, fast) {
+function emitters(state, single, width) {
+  const strength = !single && !state.only && state.pattern !== 'folds' ? state.edge * 0.001 : 0;
+  function source([x, y, key, b], soft) {
+    return {
+      x: (x * width) / 1000,
+      y: (y * width) / 1000,
+      rgb: color[key],
+      soft,
+      power: single ? 0.88 : soft ? b * 0.52 : Math.pow(b, 1.9) * 0.92,
+      sx: 1 + strength * Math.sin(x),
+      sy: 1 + strength * Math.cos(x - y),
+      shearX: strength * Math.cos(y),
+      shearY: strength * Math.sin(x + y),
+    };
+  }
+  if (single) return [source([500, 312.5, 'i', 1], false)];
+  return [...distant.map((b) => source(b, true)), ...bulbs.map((b) => source(b, false))];
+}
+
+// Reuse only the output surfaces. Each frame arrives as a complete sRGB
+// bitmap. No temporary canvas is recolored and redrawn for another bulb.
+const frames = new Map();
+function surface(key, w, h) {
+  if (!frames.has(key)) frames.set(key, canvas(w, h));
+  const c = frames.get(key);
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
+  return c.getContext('2d', { colorSpace: 'srgb', willReadFrequently: key === 'input' });
+}
+function compose(layer, photo, state) {
+  const glow = state.only ? 0 : state.glow / 100;
   let base;
   if (photo) {
-    base = canvas(photo.width, photo.height);
-    base.getContext('2d').putImageData(new ImageData(photo.data, photo.width, photo.height), 0, 0);
-  }
-  const single = name === 'point',
-    glow = state.only ? 0 : state.glow / 100;
-  if (!spread) {
-    if (glow) {
-      const ctx = base.getContext('2d');
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = glow * 0.36;
-      ctx.filter = 'blur(' + base.width * 0.025 + 'px)';
-      ctx.drawImage(base, 0, 0);
+    const ctx = surface('background', photo.width, photo.height);
+    ctx.putImageData(new ImageData(photo.data, photo.width, photo.height), 0, 0);
+    base = ctx.canvas;
+    if (!layer) {
+      if (glow) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = glow * 0.36;
+        ctx.filter = 'blur(' + base.width * 0.025 + 'px)';
+        ctx.drawImage(base, 0, 0);
+        ctx.restore();
+      }
+      return base;
     }
-    return base;
   }
-  const w = fast ? 800 : 1920,
-    h = (w * 5) / 8;
-  const out = canvas(w, h),
-    ctx = out.getContext('2d');
+  const { width: w, height: h, pixels } = layer;
+  const colored = surface('lights', w, h);
+  colored.putImageData(new ImageData(pixels, w, h), 0, 0);
+  const ctx = surface('composite', w, h);
+  ctx.save();
   if (base) ctx.drawImage(base, 0, 0, w, h);
   else {
     ctx.fillStyle = '#040406';
     ctx.fillRect(0, 0, w, h);
   }
   ctx.globalCompositeOperation = 'lighter';
-  const list = single ? [[500, 312.5, 'i', 1]] : bulbs;
-  const { data, size, radius, meanArea } = spread;
-  const raw = canvas(size, size),
-    r = raw.getContext('2d'),
-    img = r.createImageData(size, size);
-  const stamps = new Map();
-  function stamp(k, soft) {
-    const key = k + soft;
-    if (stamps.has(key)) return stamps.get(key);
-    const rgb = color[k];
-    for (let i = 0; i < data.length; i++) {
-      const t = data[i] * meanArea;
-      const lum = 1.26 * (1 - Math.exp(-0.64 * t)),
-        hot = Math.max(0, lum - 0.84);
-      for (let j = 0; j < 3; j++) img.data[i * 4 + j] = rgb[j] * lum + hot * 235;
-      img.data[i * 4 + 3] = 255;
-    }
-    r.putImageData(img, 0, 0);
-    const pic = canvas(size, size),
-      p = pic.getContext('2d');
-    if (soft) p.filter = 'blur(' + Math.max(1, size * 0.02) + 'px)';
-    p.drawImage(raw, 0, 0);
-    stamps.set(key, pic);
-    return pic;
-  }
-  function add(list, soft = false) {
-    for (const [x, y, k, b] of list) {
-      const a = (x * w) / 1000,
-        d = (y * w) / 1000;
-      const power = single ? 0.88 : soft ? b * 0.52 : Math.pow(b, 1.9) * 0.92;
-      ctx.globalAlpha = Math.min(1, power);
-      const pic = stamp(k, soft);
-      ctx.save();
-      ctx.translate(a, d);
-      if (!single && !state.only && state.pattern !== 'folds') {
-        // Small source-to-source differences preserve a shared silhouette.
-        const strength = state.edge * 0.001;
-        ctx.transform(
-          1 + strength * Math.sin(x),
-          strength * Math.sin(x + y),
-          strength * Math.cos(y),
-          1 + strength * Math.cos(x - y),
-          0,
-          0,
-        );
-      }
-      ctx.drawImage(pic, -radius, -radius);
-      if (power > 1) {
-        ctx.globalAlpha = power - 1;
-        ctx.drawImage(pic, -radius, -radius);
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-      if (glow) {
-        halo(ctx, a, d, radius * 1.85, color[k], glow * power * 0.4);
-        halo(ctx, a, d, radius * 1.12, color[k], glow * power * 0.21);
-      }
-    }
-  }
-  if (!single) add(distant, true);
-  add(list);
-  if (glow) {
-    const bloom = canvas(w / 4, Math.round(h / 4)),
-      b = bloom.getContext('2d');
-    b.drawImage(out, 0, 0, bloom.width, bloom.height);
-    b.filter = 'blur(' + w * 0.003 + 'px)';
-    b.drawImage(bloom, 0, 0);
-    ctx.globalAlpha = glow * 0.36;
-    ctx.drawImage(bloom, 0, 0, w, h);
-  }
-  return out;
+  ctx.drawImage(colored.canvas, 0, 0);
+  ctx.restore();
+  return ctx.canvas;
 }
 
 // A versioned fragment captures every input to a still render. Never hydrate
@@ -2708,8 +2781,8 @@ let scene = 'tree',
   fromX = 0,
   fromY = 0,
   uploadID = 0;
-let timer,
-  noticeTimer,
+let noticeTimer,
+  cachedSource,
   ready = false;
 function notice(msg) {
   const el = $('#notice');
@@ -2797,18 +2870,26 @@ $('#drift').onclick = () => {
   if (playing) requestAnimationFrame(tick);
   else request();
 };
-function request(fast = false, animation = false) {
+// Coalesce intermediate slider positions, keeping the same sample grid and
+// exposure for a drag, its settled frame, exports and replayed links.
+function request(interactive = false, animation = false) {
   if (!ready) return;
   serial++;
-  pending = { fast, id: serial };
+  pending = { interactive, id: serial };
   if (!animation) $('#save').disabled = $('#share').disabled = true;
   if (!busy) run();
 }
 function run() {
-  const { fast, id } = pending;
+  const { interactive, id } = pending;
   pending = false;
   busy = true;
-  job = { fast, scene, uploadID, state: structuredClone(state), ms: Math.round(seconds() * 1000) % 86400000 };
+  job = {
+    interactive,
+    scene,
+    uploadID,
+    state: structuredClone(state),
+    ms: Math.round(seconds() * 1000) % 86400000,
+  };
   let radians = widthInRadians();
   if (pixelsPerRadian && Math.abs(displayWidth() / pixelsPerRadian - radians) > 0.001) {
     setCalibration(0);
@@ -2820,15 +2901,18 @@ function run() {
   let photo;
   if (!point) {
     const src = tree ? scenes.base : scenes[scene];
-    const max = tree ? (fast ? 225 : 420) : fast ? 360 : 830;
+    const max = tree ? 420 : 830;
     const ratio = max / Math.max(src.width, src.height);
     const w = Math.max(1, Math.round(src.width * ratio)),
       h = Math.max(1, Math.round(src.height * ratio));
-    const ctx = canvas(w, h).getContext('2d');
-    ctx.fillStyle = 'black';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(src, 0, 0, w, h);
-    const data = ctx.getImageData(0, 0, w, h).data;
+    if (cachedSource?.src !== src) {
+      const ctx = surface('input', w, h);
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(src, 0, 0, w, h);
+      cachedSource = { src, data: ctx.getImageData(0, 0, w, h).data };
+    }
+    const data = cachedSource.data.slice();
     photo = {
       data,
       width: w,
@@ -2839,19 +2923,24 @@ function run() {
       compressHighlights: !!catalog.find((item) => item.id === scene)?.highlights && scene !== 'city',
     };
   }
-  const scale = point || tree ? (fast ? 800 : 1920) / radians : 0;
+  const width = 1920;
+  const scale = point || tree ? width / radians : 0;
+  job.lights = scale ? emitters(state, point, width) : null;
   worker.postMessage(
-    { s: { ...state, time: job.ms / 1000 }, photo, fast, id, scale },
+    { s: { ...state, time: job.ms / 1000 }, photo, width, id, scale, lights: job.lights },
     photo ? [photo.data.buffer] : [],
   );
 }
-worker.onmessage = ({ data: { id, spread, photo, gpu } }) => {
-  if (spread) output.dataset.grain = gpu ? 'webgl2' : 'software';
+worker.onmessage = ({ data: { id, layer, photo, gpu } }) => {
+  if (layer) output.dataset.grain = gpu ? 'webgl2' : 'software';
   busy = false;
-  if (id === serial || (job.fast && job.scene === scene && job.uploadID === uploadID)) {
-    result = compose(spread, photo, scene, job.state, job.fast);
+  if (
+    id === serial ||
+    (job.interactive && job.scene === scene && job.uploadID === uploadID && pending?.interactive)
+  ) {
+    result = compose(layer, photo, job.state);
     renderedMs = job.ms;
-    $('#save').disabled = $('#share').disabled = decoding || id !== serial || job.fast;
+    $('#save').disabled = $('#share').disabled = decoding || id !== serial;
     paint();
   }
   if (pending) run();
@@ -3154,12 +3243,10 @@ function refresh() {
     });
   }
 }
-function change(fast = false) {
-  clearTimeout(timer);
+function change(interactive = false) {
   refresh();
-  request(fast);
-  if (fast) timer = setTimeout(() => change(), 140);
-  else if (!sharedSession)
+  request(interactive);
+  if (!sharedSession)
     try {
       localStorage.setItem(storeKey, JSON.stringify(state));
     } catch {}
@@ -3188,11 +3275,11 @@ for (const [name, label, min, max, step] of controls) {
     '">';
   $('#sliders').append(div);
   const slide = $('#' + name);
-  slide.oninput = () => {
+  slide.oninput = slide.onchange = () => {
+    if (state[name] === +slide.value) return;
     state[name] = +slide.value;
     change(true);
   };
-  slide.onchange = () => change();
 }
 function seedSize() {
   $('#seed').style.width = Math.max(2, $('#seed').value.length) + 'ch';
@@ -3374,7 +3461,6 @@ $('#copySeed').onclick = () => copyText(true);
 $('#copyLink').onclick = () => copyText(false);
 function openSharedView() {
   const { state: settings, view } = decodeView(location.hash);
-  clearTimeout(timer);
   selection++;
   decoding = false;
   sharedSession = true;
@@ -3413,8 +3499,7 @@ function startView() {
     }
   }
   setZoom(1);
-  request(true);
-  timer = setTimeout(() => request(), 90);
+  request();
 }
 window.addEventListener('hashchange', () => {
   if (!ready) return;

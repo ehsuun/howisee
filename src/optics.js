@@ -415,7 +415,7 @@ function contour(seed, t, edge, soft) {
   }
   return shape;
 }
-function pointSpread(s, scale, fast = false) {
+function pointSpread(s, scale) {
   const eyes = model(s),
     unit = s.pupil * 0.0005 * scale;
   const edge = s.only ? 0 : ((s.edge / 100) * s.pupil) / 6;
@@ -434,7 +434,7 @@ function pointSpread(s, scale, fast = false) {
   for (const o of eyes) {
     const data = fluid ? new Float32Array(size * size) : sum;
     const shape = fluid ? contour(o.seed, s.time || 0, edge, soft) : null;
-    const rays = rayField(o.seed, fast ? 184 : 512);
+    const rays = rayField(o.seed, 512);
     const weight = 7 / (rays.length * eyes.length);
     meanArea +=
       (Math.PI * Math.max(1, Math.abs(unit * o.a)) * Math.max(1, Math.abs(unit * o.b))) / eyes.length;
@@ -476,7 +476,7 @@ function pointSpread(s, scale, fast = false) {
       if (total > 0) for (let i = 0; i < sum.length; i++) sum[i] += data[i] * gain;
     }
   }
-  smooth(sum, size, fast ? 1 : Math.max(1, Math.round((scale / 5600) ** 2)));
+  smooth(sum, size, Math.max(1, Math.round((scale / 5600) ** 2)));
   return { data: sum, size, radius, meanArea };
 }
 function smooth(d, n, times) {
@@ -591,11 +591,11 @@ function convolve(photo, k) {
   }
   return photo;
 }
-onmessage = ({ data: { s, photo, scale, fast, id } }) => {
-  const spread = scale ? pointSpread(s, scale, fast) : null;
-  if (photo) convolve(photo, pointSpread(s, photo.scale, fast));
-  postMessage({ spread, photo, id, gpu: !!grainGPU }, [
-    ...(spread ? [spread.data.buffer] : []),
+onmessage = ({ data: { s, photo, scale, lights, width, id } }) => {
+  const layer = scale ? renderLights(pointSpread(s, scale), lights, width, s.only ? 0 : s.glow / 100) : null;
+  if (photo) convolve(photo, pointSpread(s, photo.scale));
+  postMessage({ layer, photo, id, gpu: !!grainGPU }, [
+    ...(layer ? [layer.pixels.buffer] : []),
     ...(photo ? [photo.data.buffer] : []),
   ]);
 };
