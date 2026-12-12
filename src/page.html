@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Afterimage — Vision simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='16' rx='10' ry='15' transform='rotate(23 16 16)' stroke='%23ededf0' stroke-width='3'/%3E%3C/svg%3E">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header><div class="frame header">
+<div class="brand"><svg class="mark" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+<ellipse cx="20" cy="20" rx="10.5" ry="18" transform="rotate(24 20 20)"/>
+<ellipse cx="20" cy="20" rx="10.5" ry="18" transform="rotate(58 20 20)"/>
+<ellipse cx="20" cy="20" rx="10.5" ry="18" transform="rotate(92 20 20)"/>
+</svg>Afterimage<span>Vision simulator</span></div>
+<div class="actions"><button id="help" aria-label="How it works"><i data-i="info"></i><span>How it works</span></button>
+<button id="save" aria-label="Save image" title="Save image"><i data-i="download"></i><span>Save image</span></button>
+<button id="share" class="primary"><i data-i="share"></i>Share</button></div>
+</div></header>
+<main class="frame">
+<section class="workspace" aria-label="Scene viewer">
+  <div id="viewer">
+    <div id="seedPanel" class="glass">
+      <label for="seed">Seed</label><input id="seed" inputmode="numeric" maxlength="10" value="23" spellcheck="false" aria-label="Pattern seed" title="Enter a seed and press Enter">
+      <button id="shuffle" aria-label="Randomize seed" title="Randomize seed"><i data-i="dice"></i></button>
+    </div>
+    <canvas id="output" role="img" aria-label="Simulated Christmas lights"></canvas>
+    <div id="modes" class="glass" role="group" aria-label="View">
+      <button data-mode="sim" aria-pressed="true"><i data-i="eye"></i>Simulated</button>
+      <button data-mode="split" aria-pressed="false"><i data-i="split"></i>Compare</button>
+      <button data-mode="original" aria-pressed="false" title="Hold Space for a quick look"><i data-i="image"></i>Original</button>
+    </div>
+    <button class="glass square" id="expand" aria-label="Full screen" title="Full screen"><i data-i="expand"></i></button>
+    <div id="divider" hidden><span><i data-i="arrows"></i></span><input id="wipe" type="range" min="0" max="100" value="50" aria-label="Comparison divider"></div>
+    <div id="zoom" class="glass"><button id="minus" aria-label="Zoom out"><i data-i="minus"></i></button><button id="amount" title="Reset zoom">100%</button><button id="plus" aria-label="Zoom in"><i data-i="plus"></i></button></div>
+    <button id="calibrate" class="glass"><i data-i="ruler"></i><span>Calibrate size</span></button>
+    <button id="drift" class="glass" hidden aria-pressed="false">Play drift</button>
+    <span id="notice" role="status" hidden></span>
+  </div>
+  <div id="scenes" role="group" aria-label="Scenes">
+    <button data-scene="tree" aria-pressed="true"><canvas></canvas><span>Christmas lights</span></button>
+    <button data-scene="city" aria-pressed="false"><canvas></canvas><span>Night street</span></button>
+    <button data-scene="lake" aria-pressed="false"><canvas></canvas><span>Daylight</span></button>
+    <button data-scene="point" aria-pressed="false"><canvas></canvas><span>Single light</span></button>
+    <button id="upload" title="Choose a photo from your device"><i data-i="upload"></i>Upload photo</button>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+</section>
+<aside>
+  <section>
+    <div class="row"><h2>Prescription</h2><button id="edit" class="subtle"><i data-i="pen"></i>Edit</button></div>
+    <table aria-label="Eyeglass prescription">
+      <thead><tr><th></th><th>SPH</th><th>CYL</th><th>AXIS</th></tr></thead>
+      <tbody><tr id="right"><th>Right <em>OD</em></th><td></td><td></td><td></td></tr>
+      <tr id="left"><th>Left <em>OS</em></th><td></td><td></td><td></td></tr></tbody>
+    </table>
+    <div class="seg" role="group" aria-label="Eye">
+      <button data-eye="both">Both eyes</button><button data-eye="left">Left</button><button data-eye="right">Right</button>
+    </div>
+  </section>
+  <section class="tuning">
+    <div class="row"><h2>Light shape</h2><button id="reset" class="subtle" title="Restore light shape defaults"><i data-i="reset"></i>Reset</button></div>
+    <div class="seg patterns" role="group" aria-label="Inner texture style">
+      <button data-pattern="linked">Linked</button><button data-pattern="micro">Specks</button><button data-pattern="folds">Branching</button>
+    </div>
+    <div id="sliders"></div>
+    <div class="row bottom"><label for="only">Prescription only</label><input type="checkbox" role="switch" id="only"></div>
+  </section>
+</aside>
+</main>
+<dialog id="sharing">
+  <div class="row"><h2>Share this view</h2><button data-close aria-label="Close"><i data-i="x"></i></button></div>
+  <p id="shareDetails"></p>
+  <p class="privacy"><strong>Anyone with the link can read both prescription values.</strong> Use Save image to share just the picture.</p>
+  <input id="shareURL" aria-label="View link" readonly>
+  <div class="row sharebuttons">
+    <button id="copySeed">Copy seed</button>
+    <button id="copyLink" class="primary"><i data-i="share"></i>Copy link</button>
+  </div>
+  <div id="copyStatus" role="status"></div>
+</dialog>
+<dialog id="scale">
+<form id="scaleform">
+<div class="row"><h2>Calibrate blur size</h2><button type="button" data-close aria-label="Close"><i data-i="x"></i></button></div>
+<p>Measure the visible picture from its left edge to its right edge. Enter both measurements in the same unit.</p>
+<label class="measure">Picture width <input id="physical" type="number" min="1" max="999" step="any" placeholder="e.g. 30" required></label>
+<label class="measure">Distance from eyes to screen <input id="distance" type="number" min="1" max="9999" step="any" placeholder="e.g. 60" required></label>
+<p id="sizing">At 100% zoom, the blur will span the estimated visual angle for your prescription. Recalibrate if you change displays, browser zoom or viewing distance.</p>
+<div class="row"><button type="button" id="standard">Use default size</button><button class="primary" type="submit">Apply at 100%</button></div>
+</form></dialog>
+<dialog id="rx">
+<form id="rxform">
+<div class="row"><h2>Edit prescription</h2><button type="button" data-close aria-label="Close"><i data-i="x"></i></button></div>
+<p>Enter your distance glasses prescription. Shared links include both eyes.</p>
+<div class="rxgrid"><b></b><b>SPH</b><b>CYL</b><b>AXIS</b></div>
+<div class="row"><button type="button" id="restore">Restore defaults</button><button type="submit" class="primary">Apply</button></div>
+</form></dialog>
+<dialog id="about">
+<div class="row"><h2>How it works</h2><button data-close aria-label="Close"><i data-i="x"></i></button></div>
+<p>Afterimage approximates distant scenes without glasses. View it with your usual correction so your own blur doesn’t get added a second time.</p>
+<h3>Start with one light</h3>
+<p>Choose <strong>Single light</strong> and one eye. Match the size with pupil diameter, then adjust the tilt and texture. Roll the dice to randomize the texture, or enter a seed to return to a pattern. Seed 23 is the starting point. Share saves the scene and settings at the displayed moment. A shared view opens paused and leaves your own settings intact. Try Play drift in Single light to see the microscopic shapes move. Switch on <strong>Prescription only</strong> to see the basic outline. Hold Space to see the original, or drag the line in Compare.</p>
+<h3>What the numbers tell us</h3>
+<p id="estimate"></p>
+<p>The two powers are sphere and sphere plus cylinder. We assume a 12 mm glasses-to-eye distance, a relaxed eye, and a 21° scene width at 100% before cropping. Choose <strong>Calibrate size</strong> to match your screen. Single light starts magnified at 200% unless calibrated.</p>
+<p>Positive tilt moves the top to the right. Both eyes averages two light patterns equally, a simplification of binocular vision. The model treats every scene as a single distant plane, so it doesn’t use near add or pupil spacing.</p>
+<h3>Where the texture comes from</h3>
+<p>The app traces rays across a pupil and spreads each image point by the resulting pattern. Branching uses simulated wavefront changes to concentrate rays into bright folds. Specks adds translucent threads and grains. Linked joins twelve brighter points with fine strands across the same textured surface. Adjust Light &amp; shadow for the strength of the connections and Inner texture for the grain. Drift is optional and illustrative. Their shape, the glow and the brightness of the bulbs are artistic estimates. A glasses prescription can’t identify the cause of a pattern you see or measure those details.</p>
+<p>This is a visual approximation, not an eye exam. Your photos are processed locally. The app keeps your settings on this device. Uploaded photos are never included in links.</p>
+<h3>Further reading</h3>
+<p class="links"><a href="https://webeye.ophth.uiowa.edu/eyeforum/video/Refraction/Intro-Optics-Refract-Errors/index.htm">University of Iowa · Refraction and astigmatism</a>
+<a href="https://pubmed.ncbi.nlm.nih.gov/31172533/" id="thibos">Thibos · Geometric point spread functions</a>
+<a href="https://pubmed.ncbi.nlm.nih.gov/31044967/">Xu et al. · How the eye forms starbursts</a>
+<a href="https://pubmed.ncbi.nlm.nih.gov/12358314/">Thibos et al. · Variation between eyes</a></p>
+<h3>Photography</h3>
+<p>Pine by <a href="https://unsplash.com/photos/DaRv3PSs3us">Wyxina Tresse</a>, street by <a href="https://unsplash.com/photos/0dXewZttOB4">Esteban Chinchilla</a> and lake by <a href="https://unsplash.com/photos/IwgODdGlgWY">Henrique Paim</a> on Unsplash.</p>
+</dialog>
+<script id="engine" type="text/plain">/*OPTICS*/</script>
+<script>const assets=__IMAGES__;
+/*APP*/</script>
+</body></html>

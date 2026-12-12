@@ -1,0 +1,5 @@
+node_modules/
+.checks/
+/profile.local.json
+/index.html
+/*.png
