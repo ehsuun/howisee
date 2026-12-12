@@ -1,14 +1,31 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs';
 const source = (name) => readFileSync('src/' + name, 'utf8');
 const base64 = (name) => readFileSync('assets/' + name, 'base64');
+const catalog = JSON.parse(source('catalog.json'));
 const photos = Object.fromEntries(
-  ['pine', 'city', 'lake'].map((name) => [name, 'data:image/jpeg;base64,' + base64(name + '.jpg')]),
+  catalog
+    .filter((s) => s.credit)
+    .map((s) => s.asset || s.id)
+    .map((name) => [name, 'data:image/jpeg;base64,' + base64(name + '.jpg')]),
 );
+const credits = catalog
+  .filter((s) => s.credit)
+  .map((s) => `<a href="https://unsplash.com/photos/${s.credit}">${s.label} · ${s.author}</a>`)
+  .join('\n');
+const cards = catalog
+  .map(
+    (s) =>
+      `<button data-scene="${s.id}" aria-pressed="${s.id === 'tree'}"><canvas></canvas><span>${s.label}</span></button>`,
+  )
+  .join('\n');
 const shader = source('shader.js').replace('__GRAIN_SHADER__', () => JSON.stringify(source('grain.frag')));
 const html = source('page.html')
   .replace('/*STYLE*/', () => source('style.css').replace('FONT64', base64('inter.woff2')))
   .replace('/*OPTICS*/', () => shader + '\n' + source('optics.js'))
   .replace('__IMAGES__', () => JSON.stringify(photos))
+  .replace('__CATALOG__', () => JSON.stringify(catalog))
+  .replace('<!--CREDITS-->', () => credits)
+  .replace('<!--CARDS-->', () => cards)
   .replace('/*APP*/', () => ['scenes.js', 'links.js', 'app.js'].map(source).join('\n'));
 const demo = { right: [-4.25, -3.25, 14], left: [-4, -3, 171] };
 function build(profile) {

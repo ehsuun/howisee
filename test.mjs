@@ -6,7 +6,7 @@ const code =
   shader + '\n' + readFileSync('src/optics.js', 'utf8') + '\n' + readFileSync('src/links.js', 'utf8');
 const { pointSpread, convolve, knots, threads, encodeView, decodeView } = vm.runInNewContext(
   code + '\n;({pointSpread,convolve,knots,threads,encodeView,decodeView})',
-  { Math, Float32Array, Int32Array },
+  { Math, Float32Array, Int32Array, catalog: JSON.parse(readFileSync('src/catalog.json', 'utf8')) },
 );
 const model = {
   rx: { right: [-3, -2, 22], left: [-3, -2, 162] },

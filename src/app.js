@@ -1,4 +1,5 @@
 const icons = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   share:
     '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7m2.2 5.8a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   ruler: '<path d="m3 15 12-12 6 6-12 12-6-6Zm4-4 2 2m1-5 2 2m1-5 2 2"/>',
@@ -96,7 +97,7 @@ function widthInRadians() {
   if (fixedAngle) return fixedAngle;
   return pixelsPerRadian
     ? Math.min(3, Math.max(0.17, displayWidth() / pixelsPerRadian))
-    : (Math.PI * 21) / 180;
+    : (Math.PI * (catalog.find((item) => item.id === scene)?.widthDeg ?? 21)) / 180;
 }
 function setCalibration(value) {
   fixedAngle = 0;
@@ -198,7 +199,8 @@ function run() {
       height: h,
       scale: w / radians,
       id: scene + uploadID,
-      highlights: scene === 'city' ? 6 : scene === 'custom' ? 2 : 0,
+      highlights: scene === 'custom' ? 2 : (catalog.find((item) => item.id === scene)?.highlights ?? 0),
+      compressHighlights: !!catalog.find((item) => item.id === scene)?.highlights && scene !== 'city',
     };
   }
   const scale = point || tree ? (fast ? 800 : 1920) / radians : 0;
@@ -213,7 +215,7 @@ worker.onmessage = ({ data: { id, spread, photo, gpu } }) => {
   if (id === serial || (job.fast && job.scene === scene && job.uploadID === uploadID)) {
     result = compose(spread, photo, scene, job.state, job.fast);
     renderedMs = job.ms;
-    $('#save').disabled = $('#share').disabled = id !== serial || job.fast;
+    $('#save').disabled = $('#share').disabled = decoding || id !== serial || job.fast;
     paint();
   }
   if (pending) run();
@@ -363,9 +365,59 @@ document.addEventListener('keyup', (e) => {
   if (e.code === 'Space') release();
 });
 window.addEventListener('blur', release);
+const filmstrip = $('#filmstrip');
+function revealScene() {
+  const active = filmstrip.querySelector('[aria-pressed=true]');
+  if (!active) return;
+  const left = active.offsetLeft - filmstrip.scrollLeft;
+  if (left < 0 || left + active.offsetWidth > filmstrip.clientWidth + 1)
+    filmstrip.scrollLeft = active.offsetLeft - (filmstrip.clientWidth - active.offsetWidth) / 2;
+}
+function buildGallery() {
+  const gallery = $('#gallery');
+  for (const source of all('[data-scene]')) {
+    const card = source.cloneNode(true);
+    const name = source.dataset.scene;
+    card.removeAttribute('data-scene');
+    card.dataset.choice = name;
+    card.querySelector('canvas').getContext('2d').drawImage(source.querySelector('canvas'), 0, 0);
+    card.onclick = () => {
+      gallery.close();
+      selectScene(name);
+    };
+    $('#galleryCards').append(card);
+  }
+  $('#browse').onclick = () => {
+    press('choice', scene);
+    gallery.showModal();
+  };
+  window.addEventListener('resize', revealScene);
+}
+document.addEventListener('keydown', (e) => {
+  if (
+    !ready ||
+    !['ArrowLeft', 'ArrowRight'].includes(e.key) ||
+    e.target.tagName === 'INPUT' ||
+    $('dialog[open]') ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.shiftKey
+  )
+    return;
+  e.preventDefault();
+  const index = catalog.findIndex((s) => s.id === scene);
+  const next = (index + (e.key === 'ArrowRight' ? 1 : -1) + catalog.length) % catalog.length;
+  selectScene(catalog[next].id);
+});
+let decoding = false;
+let selection = 0;
 function selectScene(name) {
+  selection++;
+  decoding = false;
   scene = name;
   press('scene', name);
+  revealScene();
   showDrift();
   $('#upload').classList.toggle('active', name === 'custom');
   result = null;
@@ -384,8 +436,15 @@ function selectScene(name) {
 all('[data-scene]').forEach((b) => (b.onclick = () => selectScene(b.dataset.scene)));
 async function upload(file) {
   if (!file) return;
+  const token = ++selection;
+  decoding = true;
+  $('#save').disabled = $('#share').disabled = true;
   try {
     const image = await createImageBitmap(file);
+    if (selection !== token) {
+      image.close();
+      return;
+    }
     const scale = Math.min(1, 3000 / Math.max(image.width, image.height));
     const c = canvas(Math.max(1, image.width * scale), Math.max(1, image.height * scale));
     const ctx = c.getContext('2d');
@@ -397,6 +456,9 @@ async function upload(file) {
     uploadID++;
     selectScene('custom');
   } catch {
+    if (selection !== token) return;
+    decoding = false;
+    request();
     notice('Choose a readable image such as JPG or PNG.');
   }
 }
@@ -677,6 +739,8 @@ $('#copyLink').onclick = () => copyText(false);
 function openSharedView() {
   const { state: settings, view } = decodeView(location.hash);
   clearTimeout(timer);
+  selection++;
+  decoding = false;
   sharedSession = true;
   sharedFrame = view;
   fixedAngle = view.radians;
@@ -689,6 +753,7 @@ function openSharedView() {
   result = null;
   holding = false;
   press('scene', scene);
+  revealScene();
   press('mode', mode);
   refresh();
   $('#calibrate span').textContent = 'Calibrate size';
@@ -731,6 +796,7 @@ refresh();
 $('#save').disabled = $('#share').disabled = true;
 prepare()
   .then(() => {
+    buildGallery();
     ready = true;
     startView();
   })

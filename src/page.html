@@ -40,11 +40,9 @@
     <span id="notice" role="status" hidden></span>
   </div>
   <div id="scenes" role="group" aria-label="Scenes">
-    <button data-scene="tree" aria-pressed="true"><canvas></canvas><span>Christmas lights</span></button>
-    <button data-scene="city" aria-pressed="false"><canvas></canvas><span>Night street</span></button>
-    <button data-scene="lake" aria-pressed="false"><canvas></canvas><span>Daylight</span></button>
-    <button data-scene="point" aria-pressed="false"><canvas></canvas><span>Single light</span></button>
-    <button id="upload" title="Choose a photo from your device"><i data-i="upload"></i>Upload photo</button>
+    <div id="filmstrip"><!--CARDS--></div>
+    <button id="browse" aria-label="All scenes" aria-haspopup="dialog"><i data-i="grid"></i>All scenes</button>
+    <button id="upload" title="Choose a photo from your device" aria-label="Upload photo"><i data-i="upload"></i>Upload</button>
   </div>
   <input type="file" id="file" accept="image/*" hidden>
 </section>
@@ -70,6 +68,10 @@
   </section>
 </aside>
 </main>
+<dialog id="gallery" aria-labelledby="galleryTitle">
+  <div class="row"><h2 id="galleryTitle">All scenes</h2><button data-close aria-label="Close"><i data-i="x"></i></button></div>
+  <div id="galleryCards"></div>
+</dialog>
 <dialog id="sharing">
   <div class="row"><h2>Share this view</h2><button data-close aria-label="Close"><i data-i="x"></i></button></div>
   <p id="shareDetails"></p>
@@ -104,7 +106,7 @@
 <p>Choose <strong>Single light</strong> and one eye. Match the size with pupil diameter, then adjust the tilt and texture. Roll the dice to randomize the texture, or enter a seed to return to a pattern. Seed 23 is the starting point. Share saves the scene and settings at the displayed moment. A shared view opens paused and leaves your own settings intact. Try Play drift in Single light to see the microscopic shapes move. Switch on <strong>Prescription only</strong> to see the basic outline. Hold Space to see the original, or drag the line in Compare.</p>
 <h3>What the numbers tell us</h3>
 <p id="estimate"></p>
-<p>The two powers are sphere and sphere plus cylinder. We assume a 12 mm glasses-to-eye distance, a relaxed eye, and a 21° scene width at 100% before cropping. Choose <strong>Calibrate size</strong> to match your screen. Single light starts magnified at 200% unless calibrated.</p>
+<p>The two powers are sphere and sphere plus cylinder. We assume a 12 mm glasses-to-eye distance, a relaxed eye, and an estimated scene width between 21° and 40° at 100% before cropping. Choose <strong>Calibrate size</strong> to match your screen. Single light starts magnified at 200% unless calibrated.</p>
 <p>Positive tilt moves the top to the right. Both eyes averages two light patterns equally, a simplification of binocular vision. The model treats every scene as a single distant plane, so it doesn’t use near add or pupil spacing.</p>
 <h3>Where the texture comes from</h3>
 <p>The app traces rays across a pupil and spreads each image point by the resulting pattern. Branching uses simulated wavefront changes to concentrate rays into bright folds. Specks adds translucent threads and grains. Linked joins twelve brighter points with fine strands across the same textured surface. Adjust Light &amp; shadow for the strength of the connections and Inner texture for the grain. Drift is optional and illustrative. Their shape, the glow and the brightness of the bulbs are artistic estimates. A glasses prescription can’t identify the cause of a pattern you see or measure those details.</p>
@@ -115,9 +117,10 @@
 <a href="https://pubmed.ncbi.nlm.nih.gov/31044967/">Xu et al. · How the eye forms starbursts</a>
 <a href="https://pubmed.ncbi.nlm.nih.gov/12358314/">Thibos et al. · Variation between eyes</a></p>
 <h3>Photography</h3>
-<p>Pine by <a href="https://unsplash.com/photos/DaRv3PSs3us">Wyxina Tresse</a>, street by <a href="https://unsplash.com/photos/0dXewZttOB4">Esteban Chinchilla</a> and lake by <a href="https://unsplash.com/photos/IwgODdGlgWY">Henrique Paim</a> on Unsplash.</p>
+<p>Photos from Unsplash. Use All scenes to browse, or press the left and right arrow keys to change scenes.</p>
+<div class="links credits"><!--CREDITS--></div>
 </dialog>
 <script id="engine" type="text/plain">/*OPTICS*/</script>
-<script>const assets=__IMAGES__;
+<script>const assets=__IMAGES__, catalog=__CATALOG__;
 /*APP*/</script>
 </body></html>

@@ -1,0 +1,75 @@
+[
+  {
+    "id": "tree",
+    "label": "Christmas lights",
+    "asset": "pine",
+    "author": "Wyxina Tresse",
+    "credit": "DaRv3PSs3us"
+  },
+  {
+    "id": "vegas",
+    "label": "Vegas Strip",
+    "author": "Julian Paefgen",
+    "credit": "uxU_jyu9e7U",
+    "highlights": 7,
+    "widthDeg": 40
+  },
+  { "id": "baby", "label": "Baby", "author": "Rainier Ridao", "credit": "KFAoliSrOSw", "widthDeg": 32 },
+  {
+    "id": "lanterns",
+    "label": "Sky lanterns",
+    "author": "Adrian Fleur",
+    "credit": "VR00YX2_ELo",
+    "highlights": 48,
+    "widthDeg": 26
+  },
+  { "id": "point", "label": "Single light" },
+  {
+    "id": "neon",
+    "label": "Vegas sign",
+    "author": "Luana Scorsoni",
+    "credit": "Eqz0eeB_E_U",
+    "highlights": 2,
+    "widthDeg": 34
+  },
+  {
+    "id": "carnival",
+    "label": "Carnival",
+    "author": "Atul Pandey",
+    "credit": "vfgwlPfd0Vg",
+    "highlights": 5,
+    "widthDeg": 36
+  },
+  {
+    "id": "rain",
+    "label": "Rainy headlights",
+    "author": "Luke White",
+    "credit": "j_hoIzD3_Ns",
+    "highlights": 2,
+    "widthDeg": 34
+  },
+  {
+    "id": "fireworks",
+    "label": "Fireworks",
+    "author": "Charles-Adrien Fournier",
+    "credit": "dlqi5FvLKco",
+    "highlights": 2,
+    "widthDeg": 34
+  },
+  {
+    "id": "golden",
+    "label": "Golden Gate",
+    "author": "Holger Woizick",
+    "credit": "7JotmaonxUA",
+    "highlights": 12,
+    "widthDeg": 35
+  },
+  {
+    "id": "city",
+    "label": "Night street",
+    "author": "Esteban Chinchilla",
+    "credit": "0dXewZttOB4",
+    "highlights": 6
+  },
+  { "id": "lake", "label": "Daylight", "author": "Henrique Paim", "credit": "IwgODdGlgWY" }
+]

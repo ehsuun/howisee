@@ -40,7 +40,7 @@ function decodeView(hash) {
     return values.map((v, i) => num(v, ...ranges[i]));
   }
   const [, seed, pattern, eye, right, left, light, scene, mode, frame, radians, ms] = parts;
-  require(['tree', 'point', 'lake', 'city'].includes(scene));
+  require(catalog.some((entry) => entry.id === scene));
   require(['sim', 'split', 'original'].includes(mode));
   require(['both', 'right', 'left'].includes(eye));
   require(['micro', 'folds', 'linked'].includes(pattern));

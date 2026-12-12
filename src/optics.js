@@ -561,6 +561,12 @@ function convolve(photo, k) {
     sourceCache = { key, ch };
   }
   const { ch } = sourceCache;
+  // Roll off expanded light sources so large highlights retain gradation.
+  function display(value) {
+    let x = Math.max(0, value);
+    if (photo.compressHighlights && x > 0.24) x = 0.24 + (0.76 * (x - 0.24)) / (x + 0.52);
+    return 255 * Math.pow(x, 1 / 2.2);
+  }
   const kr = new Float32Array(n),
     ki = new Float32Array(n);
   for (let y = 0; y < k.size; y++)
@@ -579,8 +585,8 @@ function convolve(photo, k) {
       for (let x = 0; x < iw; x++) {
         const i = y * w + x,
           p = (y * iw + x) * 4 + c;
-        data[p] = 255 * Math.pow(Math.max(0, r[i]), 1 / 2.2);
-        if (!c) data[p + 1] = 255 * Math.pow(Math.max(0, g[i]), 1 / 2.2);
+        data[p] = display(r[i]);
+        if (!c) data[p + 1] = display(g[i]);
       }
   }
   return photo;

@@ -1208,3 +1208,154 @@ output {
     gap: 9px;
   }
 }
+
+/* The rail scrolls independently, leaving gallery and upload within reach. */
+#scenes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, clamp(88px, 7.5vw, 136px));
+  overflow: visible;
+  min-width: 0;
+  padding: 0;
+  --gutter: 10px;
+  gap: var(--gutter);
+}
+#filmstrip {
+  display: flex;
+  position: relative;
+  gap: var(--gutter);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  --visible: 5;
+}
+#filmstrip button {
+  flex: none;
+  width: calc((100% + var(--gutter)) / var(--visible) - var(--gutter));
+  scroll-snap-align: start;
+}
+#filmstrip button:focus-visible {
+  outline-offset: -4px;
+}
+#scenes #browse,
+#scenes #upload {
+  flex-direction: column;
+  width: 100%;
+  color: #dedee2;
+  background: #161618;
+  border: 1px solid #303035;
+  font-size: 12px;
+}
+#scenes #browse:hover,
+#scenes #upload:hover,
+#scenes #upload.active {
+  border-color: #999;
+  background: #212124;
+  color: white;
+}
+#scenes #browse svg,
+#scenes #upload svg {
+  width: 21px;
+  height: 21px;
+}
+#gallery {
+  width: min(92%, 880px);
+  padding: 24px;
+  background: #161618;
+}
+#gallery .row {
+  margin-bottom: 18px;
+}
+#galleryCards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+#galleryCards button {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  aspect-ratio: 1.5;
+  background: #050506;
+  border: 1px solid #ffffff24;
+}
+#galleryCards canvas,
+#galleryCards span {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+}
+#galleryCards span {
+  display: flex;
+  align-items: flex-end;
+  padding: 12px;
+  text-shadow: 0 1px 3px #000;
+  font-size: 13px;
+  background: linear-gradient(transparent 35%, #000e);
+}
+#galleryCards button:hover,
+#galleryCards [aria-pressed='true'] {
+  border-color: white;
+}
+#galleryCards [aria-pressed='true'] {
+  outline: 1px solid white;
+  outline-offset: 2px;
+}
+.credits {
+  font-size: 13px;
+}
+@media (max-width: 1260px) {
+  #filmstrip {
+    --visible: 4;
+  }
+}
+@media (max-width: 1100px) {
+  #filmstrip {
+    --visible: 3;
+  }
+}
+@media (max-width: 900px) {
+  #filmstrip {
+    --visible: 4;
+  }
+  #galleryCards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  #filmstrip {
+    --visible: 3;
+  }
+}
+@media (max-width: 620px) {
+  #scenes {
+    --gutter: 7px;
+    grid-template-columns: minmax(0, 1fr) 66px 52px;
+  }
+  #filmstrip {
+    --visible: 2;
+  }
+  #scenes #browse,
+  #scenes #upload {
+    font-size: 10.5px;
+    gap: 6px;
+  }
+  #gallery {
+    padding: 16px;
+  }
+  #galleryCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  #galleryCards span {
+    font-size: 11px;
+    padding: 8px;
+  }
+}
+@media (max-width: 360px) {
+  #filmstrip {
+    --visible: 1.55;
+  }
+}
