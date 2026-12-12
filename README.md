@@ -1,6 +1,6 @@
-# Afterimage
+# How I See
 
-[Open Afterimage](https://ehsuun.github.io/howisee/) to explore how out-of-focus lights can look through different eyes. The demo starts with an example prescription. Choose **Edit** to try yours, then adjust the shape and texture by eye. You can also download [the standalone HTML](docs/index.html) and open it offline.
+[Open How I See](https://ehsuun.github.io/howisee/) to explore how out-of-focus lights can look through different eyes. The demo starts with an example prescription. Choose **Edit** to try yours, then adjust the shape and texture by eye. You can also download [the standalone HTML](docs/index.html) and open it offline.
 
 ## Sharing a view
 

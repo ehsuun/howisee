@@ -479,7 +479,7 @@ $('#save').onclick = () =>
   output.toBlob((blob) => {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = 'Afterimage-' + scene + '-' + mode + '.png';
+    link.download = 'How-I-See-' + scene + '-' + mode + '.png';
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   });
